@@ -1,0 +1,19 @@
+{
+  "name": "Sistema de Validación de Cotizaciones de Infraestructura",
+  "short_name": "Infraestructura",
+  "description": "Captura de solicitudes, análisis de cotizaciones, cédulas de revisión tamaño carta y expedientes históricos de Escuelas Normales.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#691c32",
+  "lang": "es-MX",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

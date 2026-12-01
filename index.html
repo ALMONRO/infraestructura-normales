@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#691c32">
+  <title>Sistema de Validación de Cotizaciones de Infraestructura</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <!-- Barra superior -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-block">
+        <div class="brand-logo" aria-hidden="true">IN</div>
+        <div>
+          <h1 class="brand-title">Validación de Cotizaciones de Infraestructura</h1>
+          <div class="brand-sub">Escuelas Normales · Cédula de Revisión Tamaño Carta</div>
+        </div>
+      </div>
+      <div class="topbar-status">
+        <span class="pill pill-light" id="pillProximoFolio">Próximo N.P.: 119</span>
+        <span class="pill pill-light" id="pillModoConexion">Modo Local · Nube desconectada</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnTopLoginCloud">🔐 Iniciar sesión</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnTopLogoutCloud" style="display:none;">🚪 Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navegación principal -->
+  <nav class="nav-tabs" aria-label="Navegación principal">
+    <div class="nav-tabs-inner">
+      <button class="nav-btn active" data-view="captura">
+        <span>📝 Captura / Cédula</span>
+      </button>
+      <button class="nav-btn" data-view="historico">
+        <span>📚 Expedientes Históricos</span>
+        <span class="badge-count" id="badgeTotalExp">118</span>
+      </button>
+      <button class="nav-btn" data-view="catalogo">
+        <span>🏫 Escuelas y CCT</span>
+        <span class="badge-count" id="badgeTotalNormales">31</span>
+      </button>
+      <button class="nav-btn" data-view="config">
+        <span>⚙️ Glosario y Ajustes</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- ======================================================
+         VISTA 1: CAPTURA DE SOLICITUD / NUEVA REVISIÓN (A:T)
+         ====================================================== -->
+    <section id="view-captura" class="view-panel active">
+      <div id="bannerNuevaRevision" class="alert alert-brand" style="display:none;"></div>
+
+      <div class="capture-layout">
+        <!-- Columna izquierda: Formulario completo A:T -->
+        <div>
+          <form id="formSolicitud" novalidate>
+            <!-- Bloque 1: Identificación del expediente -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">1. Identificación del Expediente</h2>
+                  <p class="section-subtitle">Estructura oficial columnas A–G y M–N</p>
+                </div>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btnLimpiarForm">Limpiar formulario</button>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field col-3">
+                  <label for="fNp">N.P. (Provisional) <span class="col-tag">Col A</span></label>
+                  <input type="text" id="fNp" readonly value="119">
+                  <span class="field-help">Se reserva atómicamente al guardar.</span>
+                </div>
+
+                <div class="field col-3">
+                  <label for="fRevision">Revisión <span class="col-tag">Col N</span></label>
+                  <div class="input-row">
+                    <input type="number" id="fRevision" min="1" step="1" value="1" readonly>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnDesbloquearRev" title="Corrección controlada de número de revisión">Editar</button>
+                  </div>
+                  <span class="field-help" id="helpRevision">Asignada por el sistema.</span>
+                </div>
+
+                <div class="field col-6">
+                  <label for="fNormalSelect">Escuela Normal <span class="col-tag">Col B</span></label>
+                  <div class="input-row">
+                    <select id="fNormalSelect" required></select>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnAgregarNormalRapido" title="Agregar una nueva Escuela Normal o CCT">+ Nueva</button>
+                  </div>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fCct">CCT <span class="col-tag">Col C</span></label>
+                  <input type="text" id="fCct" maxlength="10" placeholder="Ej. 15ENL0020T">
+                  <span class="field-help">Se autocompleta al elegir la Normal.</span>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fOficio">Número de oficio <span class="col-tag">Col F</span></label>
+                  <input type="text" id="fOficio" placeholder="Ej. 0263/2026" required>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fFechaOficio">Fecha del oficio <span class="col-tag">Col M</span></label>
+                  <input type="date" id="fFechaOficio" required>
+                  <span class="field-help">Captura manual según oficio.</span>
+                </div>
+
+                <div class="field col-8">
+                  <label for="fObra">Obra (título corto) <span class="col-tag">Col D</span></label>
+                  <input type="text" id="fObra" placeholder="Ej. MATERIAL ELÉCTRICO" required>
+                  <span class="field-help">Se utiliza también para el nombre oficial del PDF y fotografías.</span>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fCuenta">Cuenta / Partida <span class="col-tag">Col G</span></label>
+                  <input type="text" id="fCuenta" list="listaCuentas" placeholder="Ej. 2461 o 2.1.3 U300" required>
+                  <datalist id="listaCuentas">
+                    <option value="3511">3511 — Conservación y mantenimiento de inmuebles</option>
+                    <option value="3512">3512 — Adaptación de locales</option>
+                    <option value="2461">2461 — Material eléctrico y electrónico</option>
+                    <option value="2481">2481 — Materiales complementarios</option>
+                    <option value="2492">2492 — Estructuras y manufacturas</option>
+                    <option value="3311">3311 — Servicios legales, de contabilidad y relacionados</option>
+                    <option value="3531">3531 — Instalación y mantenimiento de equipo</option>
+                    <option value="1.1.1 U300">1.1.1 U300</option>
+                    <option value="2.1.3 U300">2.1.3 U300</option>
+                  </datalist>
+                </div>
+
+                <div class="field col-12">
+                  <label for="fDescripcion">Descripción de trabajos ("para ...") <span class="col-tag">Col E</span></label>
+                  <textarea id="fDescripcion" rows="2" placeholder="Ej. la compra de material eléctrico" required></textarea>
+                  <span class="field-help">Se arma automáticamente como: <em>"Referente a la cotización presentada para [descripción], se le informa que [observaciones]."</em></span>
+                  <div id="spellingDesc"></div>
+                </div>
+              </div>
+
+              <!-- Detector automático de posibles expedientes previos -->
+              <div id="alertaAntecedentes" class="alert alert-warn" style="display:none; margin-top:0.85rem;"></div>
+            </div>
+
+            <!-- Bloque 2: Datos de Cotización (H–L), OCR Local (3 campos) y Editor Fotográfico -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">2. Cotizaciones, OCR Local (3 campos) y Editor Fotográfico</h2>
+                  <p class="section-subtitle">Columnas H–L · Procesamiento 100% local en su dispositivo (\$0) · Originales en color siempre intactos</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <!-- Carga de fotografías y PDFs -->
+                <div class="field col-12">
+                  <label>Cargar cotizaciones (cámara, galería o PDF — sin límite de archivos)</label>
+                  <div class="upload-actions">
+                    <label class="btn btn-primary btn-sm upload-btn-label" for="fCamaraInput">📷 Tomar fotografía</label>
+                    <input type="file" id="fCamaraInput" accept="image/*" capture="environment" style="display:none;">
+
+                    <label class="btn btn-secondary btn-sm upload-btn-label" for="fGaleriaInput">🖼️ Elegir fotografías</label>
+                    <input type="file" id="fGaleriaInput" accept="image/*" multiple style="display:none;">
+
+                    <label class="btn btn-secondary btn-sm upload-btn-label" for="fPdfInput">📄 Cargar PDF de cotización</label>
+                    <input type="file" id="fPdfInput" accept="application/pdf,.pdf" multiple style="display:none;">
+
+                    <button type="button" class="btn btn-accent btn-sm" id="btnEjecutarOcr" disabled>🔍 Reconocer 3 campos (OCR local)</button>
+                  </div>
+                  <span class="field-help">El OCR local intenta detectar <strong>solo Proveedor, Teléfono e Importe total con IVA</strong> como sugerencias editables (no extrae conceptos ni precios unitarios).</span>
+
+                  <div id="ocrProgressBox" class="ocr-progress" style="display:none; margin-top:0.5rem;"></div>
+                  <div id="ocrSugerenciasPanel" style="display:none;"></div>
+                  <div id="listaFotosPreview"></div>
+                </div>
+
+                <div class="field col-6">
+                  <label for="fEmpresa">Empresa / Proveedor <span class="col-tag">Col J</span></label>
+                  <input type="text" id="fEmpresa" placeholder="Ej. SODIMAC / ARVI CONSTRUCCIONES">
+                </div>
+
+                <div class="field col-3">
+                  <label for="fTelefono">Teléfono <span class="col-tag">Col L</span></label>
+                  <input type="tel" id="fTelefono" placeholder="10 dígitos">
+                </div>
+
+                <div class="field col-3">
+                  <label for="fPropuestas">Propuestas entregadas <span class="col-tag">Col K</span></label>
+                  <input type="number" id="fPropuestas" min="1" step="1" value="1">
+                </div>
+
+                <div class="field col-6">
+                  <label for="fImporteConIva">Importe con IVA ($) <span class="col-tag">Col H</span></label>
+                  <input type="number" id="fImporteConIva" step="0.01" min="0" placeholder="0.00" required>
+                </div>
+
+                <div class="field col-6">
+                  <label for="fImporteSinIva">Importe sin IVA ($) <span class="col-tag">Col I</span></label>
+                  <input type="number" id="fImporteSinIva" step="0.01" min="0" placeholder="Calculado automáticamente (H / 1.16)">
+                  <span class="field-help">Se calcula como Importe con IVA ÷ 1.16 (editable si aplica).</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bloque 3: Análisis, Dictamen y Fechas (O–T) -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">3. Análisis, Dictamen y Control de Revisión</h2>
+                  <p class="section-subtitle">Columnas O–T · Revisión ortográfica respetando IMIFE, PAD, PPR y glosario técnico</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field col-12">
+                  <label for="fObservaciones">Observaciones del análisis ("se le informa que...") <span class="col-tag">Col O</span></label>
+                  <textarea id="fObservaciones" rows="4" placeholder="Ej. los precios están dentro de precios de mercado" required></textarea>
+                  <div class="chips-row">
+                    <button type="button" class="chip" data-plantilla="los precios están dentro de precios de mercado">+ Precios dentro de mercado</button>
+                    <button type="button" class="chip" data-plantilla="los precios y el material son acordes a los trabajos a realizar, con base en el croquis presentado">+ Acorde a trabajos y croquis</button>
+                    <button type="button" class="chip" data-plantilla="los precios están fuera de mercado, se solicita recotizar y anexar números generadores">+ Precios fuera de mercado</button>
+                    <button type="button" class="chip" data-plantilla="falta anexar croquis con medidas y fotografías del área a intervenir">+ Faltan croquis y fotos</button>
+                  </div>
+                  <div id="spellingObs"></div>
+                </div>
+
+                <div class="field col-4">
+                  <label>Dictamen PROCEDE <span class="col-tag">Col Q / S</span></label>
+                  <div class="procede-toggle" role="radiogroup" aria-label="Dictamen procede">
+                    <button type="button" class="procede-option selected-si" data-procede="SI">SI PROCEDE</button>
+                    <button type="button" class="procede-option" data-procede="NO">NO PROCEDE</button>
+                  </div>
+                  <input type="hidden" id="fProcede" value="SI">
+                  <span class="field-help">Exclusivamente SI o NO.</span>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fFechaRevision">Fecha de revisión <span class="col-tag">Col P</span></label>
+                  <input type="date" id="fFechaRevision" required>
+                  <span class="field-help">Generada hoy, editable antes de guardar; queda fija en histórico.</span>
+                </div>
+
+                <div class="field col-4">
+                  <label for="fReviso">Revisó <span class="col-tag">Col R</span></label>
+                  <input type="text" id="fReviso" required>
+                </div>
+
+                <div class="field col-12" id="alertaFechaCronologia" style="display:none;">
+                  <div class="alert alert-warn" style="margin:0;">
+                    ⚠️ La fecha de revisión (<strong>Col P</strong>) es anterior a la fecha del oficio (<strong>Col M</strong>). Verifique si es correcto antes de guardar.
+                  </div>
+                </div>
+
+                <div class="field col-12">
+                  <label for="fObservaInterna">Notas internas del revisor (NO se imprime en la cédula) <span class="col-tag">Col T</span></label>
+                  <textarea id="fObservaInterna" rows="2" placeholder="Uso interno exclusivo para trazabilidad (columna T / OBSERVA)"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bloque 4: Nomenclatura de archivos y Guardar -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">4. Nomenclatura Definitiva de Archivos y Guardado</h2>
+                  <p class="section-subtitle">Rutas exactas en OneDrive (`SOLICITUDES DE INFRAESTRUCTURA/`)</p>
+                </div>
+              </div>
+
+              <div class="paths-preview" id="rutasPreview"></div>
+
+              <div style="margin-top:1rem; display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+                <span class="field-help" id="notaGuardadoModo">Modo local activo. Inicie sesión en la nube (arriba a la derecha) para guardar con folio consecutivo atómico (119, 120...) sincronizado entre celular, tablet y computadora sin depender de TI ni de @edugem.</span>
+                <button type="submit" class="btn btn-primary" id="btnGuardarSolicitud">
+                  💾 Guardar registro y asignar Folio
+                </button>
+              </div>
+              <div id="progresoGuardadoCloud" class="ocr-progress" style="display:none; margin-top:0.65rem;"></div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Columna derecha: Vista Previa en Vivo Tamaño Carta -->
+        <aside class="preview-sticky">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Vista Previa — Cédula Tamaño Carta</h2>
+                <p class="section-subtitle">8.5 × 11 pulgadas (612 × 792 pt) · Orientación vertical</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnDescargarPdfActual">📄 Descargar PDF Carta</button>
+            </div>
+
+            <div class="field" style="margin-bottom:0.65rem;">
+              <label for="selPoliticaAnexo" style="font-size:0.78rem;">Distribución de fotografías (Hoja 1 vs. Anexo Fotográfico Opcional)</label>
+              <select id="selPoliticaAnexo" style="padding:0.42rem 0.6rem; font-size:0.82rem;">
+                <option value="auto">Automático (recomendado: genera Hoja 2 si se perjudica legibilidad)</option>
+                <option value="anexo_desde_2">Foto 1 en Hoja 1 · Fotos adicionales en Hoja 2+ (Anexo)</option>
+                <option value="todas_anexo">Hoja 1 solo texto · Todas las fotografías en Anexo</option>
+              </select>
+            </div>
+
+            <div id="avisoLegibilidadPdf" class="alert alert-info" style="display:none; font-size:0.78rem; margin-bottom:0.65rem;"></div>
+
+            <div class="cedula-preview-wrapper" id="cedulaPreviewContainer"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         VISTA 2: EXPEDIENTES HISTÓRICOS
+         ====================================================== -->
+    <section id="view-historico" class="view-panel">
+      <div class="stats-strip" id="statsHistorico"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Consulta de Expedientes Históricos</h2>
+            <p class="section-subtitle">Búsqueda por N.P., Escuela Normal, CCT, Obra u Oficio · Incluye los 118 registros reales y los nuevos que genere</p>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnLimpiarFiltros">Limpiar filtros</button>
+          </div>
+        </div>
+
+        <div class="filters-bar">
+          <input type="search" id="filtroBusqueda" placeholder="🔍 Buscar por N.P., Normal, CCT, Obra, Oficio o Empresa...">
+          <select id="filtroNormal"><option value="">Todas las Normales</option></select>
+          <select id="filtroProcede">
+            <option value="">Todos los dictámenes</option>
+            <option value="SI">SI PROCEDE</option>
+            <option value="NO">NO PROCEDE</option>
+            <option value="OTRO">Histórico excepcional / Pendiente</option>
+          </select>
+          <select id="filtroAnio">
+            <option value="">Todos los años</option>
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+          </select>
+          <select id="filtroOrden">
+            <option value="recientes">Más recientes primero</option>
+            <option value="np_desc">N.P. descendente</option>
+            <option value="np_asc">N.P. ascendente</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>N.P.</th>
+                <th>Escuela Normal / CCT</th>
+                <th>Obra / Oficio</th>
+                <th>Monto c/IVA</th>
+                <th>Rev.</th>
+                <th>F. Revisión (P)</th>
+                <th>Dictamen</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyHistorico"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         VISTA 3: CATÁLOGO DE ESCUELAS NORMALES Y CCT
+         ====================================================== -->
+    <section id="view-catalogo" class="view-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Catálogo Maestro de Escuelas Normales y CCT</h2>
+            <p class="section-subtitle">31 Escuelas Normales normalizadas con sus 31 CCT oficiales · Puede agregar nuevas o actualizar CCT en cualquier momento</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnAbrirModalNormal">+ Agregar Escuela Normal</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nombre corto (Cédula)</th>
+                <th>Nombre oficial (Archivos)</th>
+                <th>CCT</th>
+                <th>Variantes históricas unificadas</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyCatalogo"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================
+         VISTA 4: GLOSARIO PROTEGIDO, CONFIGURACIÓN Y ONEDRIVE
+         ====================================================== -->
+    <section id="view-config" class="view-panel">
+      <div class="capture-layout">
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Glosario Institucional y Técnico Protegido</h2>
+                <p class="section-subtitle">Estas siglas y términos de obra nunca se marcan ni corrigen como faltas de ortografía</p>
+              </div>
+            </div>
+            <div style="margin-bottom:0.8rem;">
+              <strong style="font-size:0.82rem;">Siglas institucionales protegidas:</strong>
+              <div class="chips-row" id="chipsSiglas"></div>
+            </div>
+            <div style="margin-bottom:0.9rem;">
+              <strong style="font-size:0.82rem;">Términos técnicos de obra protegidos:</strong>
+              <div class="chips-row" id="chipsTerminos"></div>
+            </div>
+            <div class="input-row">
+              <input type="text" id="nuevoTerminoGlosario" placeholder="Agregar nueva sigla o término (ej. DGEN, IMIFE, etc.)">
+              <select id="categoriaGlosario" style="max-width:210px;">
+                <option value="siglas_institucionales_protegidas">Sigla institucional</option>
+                <option value="terminos_tecnicos_obra_protegidos">Término técnico</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btnAgregarGlosario">Agregar</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Ajustes de Etiquetas de Cédula y Nomenclatura</h2>
+                <p class="section-subtitle">Configuración personalizable reflejada inmediatamente en la vista previa y PDF</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field col-6">
+                <label for="cfgOficio">Etiqueta de Oficio</label>
+                <select id="cfgOficio">
+                  <option value="No. oficio">No. oficio</option>
+                  <option value="No. de oficio">No. de oficio</option>
+                  <option value="No.oficio">No.oficio</option>
+                </select>
+              </div>
+              <div class="field col-6">
+                <label for="cfgProcedeSi">Etiqueta de Dictamen Positivo</label>
+                <select id="cfgProcedeSi">
+                  <option value="SI PROCEDE">SI PROCEDE (sin tilde)</option>
+                  <option value="SÍ PROCEDE">SÍ PROCEDE (con tilde)</option>
+                </select>
+              </div>
+              <div class="field col-6">
+                <label for="cfgRevisor">Revisor predeterminado</label>
+                <input type="text" id="cfgRevisor">
+              </div>
+              <div class="field col-6">
+                <label for="cfgNombreArchivoNormal">Nombre de escuela en archivos PDF/Fotos</label>
+                <select id="cfgNombreArchivoNormal">
+                  <option value="oficial">Nombre oficial completo (ej. ESCUELA NORMAL DE CUAUTITLÁN IZCALLI)</option>
+                  <option value="corto">Nombre corto (ej. CUAUTITLÁN IZCALLI)</option>
+                </select>
+              </div>
+              <div class="col-12" style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary btn-sm" id="btnGuardarConfig">Guardar ajustes</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Conexión Privada en la Nube (Supabase Plan Gratuito \$0)</h2>
+                <p class="section-subtitle">Funciona en celular, tablet y PC · Sin TI de EDUGEM · Sin cuenta @edugem activa · Consecutivos atómicos 119, 120...</p>
+              </div>
+              <span class="pill pill-warn" id="badgeEstadoCloud">Desconectado</span>
+            </div>
+
+            <div class="alert alert-info" style="font-size:0.8rem;">
+              🛡️ <strong>Opción A activa (costo \$0):</strong> Acceso exclusivo para los <strong>1–2 usuarios creados por usted</strong> con usuario y contraseña propios de la app (jamás su contraseña de <code>@edugem.gob.mx</code>). El registro público está desactivado y los archivos viven en un bucket privado.
+            </div>
+
+            <div class="form-grid" style="margin-bottom:0.8rem;">
+              <div class="field col-12">
+                <label for="sbUrl">URL del proyecto Supabase (pública)</label>
+                <input type="url" id="sbUrl" placeholder="https://xxxxxxxxxxxx.supabase.co">
+              </div>
+              <div class="field col-12">
+                <label for="sbAnonKey">Clave pública del proyecto (Anon / Publishable Key)</label>
+                <input type="text" id="sbAnonKey" placeholder="eyJhbGciOiJIUzI1NiIs...">
+                <span class="field-help">Es la clave pública de cliente (NUNCA pegue la service_role key).</span>
+              </div>
+            </div>
+
+            <div class="btn-group" style="margin-bottom:0.75rem;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnGuardarCloudCfg">💾 Guardar conexión</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnAbrirLoginCloud">🔐 Iniciar sesión</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnSincronizarCloud" disabled>🔄 Sincronizar ahora</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarSesionCloud" style="display:none;">🚪 Cerrar sesión</button>
+            </div>
+
+            <div id="cloudEstadoMensaje" class="alert alert-ok" style="display:none; font-size:0.8rem;"></div>
+
+            <hr style="border:none; border-top:1px solid #e2e8f0; margin:0.9rem 0;">
+
+            <div style="margin-bottom:0.65rem;">
+              <strong style="font-size:0.84rem; display:block; margin-bottom:0.35rem;">Respaldo para su OneDrive institucional (<code>SOLICITUDES DE INFRAESTRUCTURA/</code>)</strong>
+              <p class="section-subtitle" style="margin-bottom:0.5rem;">
+                Descargue en 1 clic el Concentrado Excel actualizado con las 20 columnas <code>A:T</code> + catálogo para guardarlo en su carpeta de OneDrive <code>BASE CONCENTRADORA/</code>.
+              </p>
+              <div class="btn-group">
+                <button type="button" class="btn btn-accent btn-sm" id="btnDescargarExcelLocal">📊 Descargar Concentrado Excel (.xlsx A:T)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnRestaurarSemilla">Restaurar datos locales de prueba (118 históricos)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Consulta de Expediente Histórico (A. CONSULTAR / B. NUEVA REVISIÓN) -->
+  <div class="modal-backdrop" id="modalConsulta" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <strong id="modalConsultaTitulo">Consulta de Expediente</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarModalConsulta">Cerrar ✕</button>
+      </div>
+      <div class="modal-body" id="modalConsultaBody"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btnCerrarModalConsulta2">Cerrar</button>
+        <button type="button" class="btn btn-primary" id="btnModalDescargarPdf">📄 Descargar Cédula PDF (Carta)</button>
+        <button type="button" class="btn btn-accent" id="btnModalNuevaRevision">➕ Crear NUEVA REVISIÓN de este proyecto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Agregar / Editar Escuela Normal -->
+  <div class="modal-backdrop" id="modalNormal" aria-hidden="true">
+    <div class="modal-dialog" style="max-width:540px;">
+      <div class="modal-head">
+        <strong id="modalNormalTitulo">Agregar Escuela Normal</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarModalNormal">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="formNormal" class="form-grid">
+          <input type="hidden" id="mNormalId">
+          <div class="field col-12">
+            <label for="mNormalCorto">Nombre corto (aparece en la cédula)</label>
+            <input type="text" id="mNormalCorto" required placeholder="Ej. CUAUTITLÁN IZCALLI">
+          </div>
+          <div class="field col-12">
+            <label for="mNormalOficial">Nombre oficial completo (para nombres de archivo)</label>
+            <input type="text" id="mNormalOficial" required placeholder="Ej. ESCUELA NORMAL DE CUAUTITLÁN IZCALLI">
+          </div>
+          <div class="field col-12">
+            <label for="mNormalCct">Clave de Centro de Trabajo (CCT)</label>
+            <input type="text" id="mNormalCct" maxlength="10" placeholder="Ej. 15ENL0020T">
+          </div>
+        </form>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btnCancelarModalNormal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnGuardarModalNormal">Guardar en catálogo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Editor Fotográfico No Destructivo (Fase 3) -->
+  <div class="modal-backdrop" id="modalEditorFoto" aria-hidden="true">
+    <div class="modal-dialog" style="max-width:1120px;">
+      <div class="modal-head">
+        <strong id="edModalTitulo">Editor Fotográfico No Destructivo</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="edBtnCerrar">Cerrar ✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-ok" style="margin-bottom:0.75rem; font-size:0.8rem;">
+          🛡️ <strong>Regla de conservación activa:</strong> Su fotografía original en color se conserva intacta en <code>COTIZACIONES ORIGINALES/</code>. Esta herramienta genera únicamente la versión optimizada para <code>FOTOGRAFÍAS PROCESADAS/</code> y la cédula PDF.
+        </div>
+
+        <div class="ed-view-tabs">
+          <button type="button" class="ed-view-tab active" data-edview="recorte">1. Recorte y Perspectiva (4 esquinas)</button>
+          <button type="button" class="ed-view-tab" data-edview="resultado">2. Vista Previa Procesada</button>
+          <button type="button" class="ed-view-tab" data-edview="comparar">3. Comparar Antes / Después</button>
+        </div>
+
+        <div class="editor-layout">
+          <div class="editor-stage">
+            <div id="edPaneRecorte">
+              <canvas id="edCropCanvas"></canvas>
+            </div>
+            <div id="edPaneResultado" style="display:none;">
+              <img id="edPreviewImg" alt="Vista previa procesada">
+            </div>
+            <div id="edPaneComparar" class="editor-compare-grid" style="display:none;">
+              <div class="editor-compare-card">
+                <div style="margin-bottom:4px; font-weight:700;">Original en color (intacto)</div>
+                <img id="edCompareOrig" alt="Original">
+              </div>
+              <div class="editor-compare-card">
+                <div style="margin-bottom:4px; font-weight:700;">Versión procesada para cédula</div>
+                <img id="edCompareProc" alt="Procesada">
+              </div>
+            </div>
+            <div id="edStatus" style="margin-top:0.55rem; font-size:0.78rem; color:#cbd5e1;"></div>
+          </div>
+
+          <div class="editor-controls">
+            <div>
+              <strong style="font-size:0.82rem; display:block; margin-bottom:0.35rem;">Orientación y encuadre</strong>
+              <div class="btn-group">
+                <button type="button" class="btn btn-secondary btn-sm" id="edRotIzq">↺ -90°</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="edRotDer">↻ +90°</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="edResetEsquinas">Restablecer</button>
+              </div>
+            </div>
+
+            <div class="ed-slider-group">
+              <label for="edAnguloFino"><span>Enderezado fino</span><span id="edAnguloVal">0°</span></label>
+              <input type="range" id="edAnguloFino" min="-15" max="15" step="0.5" value="0">
+            </div>
+
+            <div>
+              <strong style="font-size:0.82rem; display:block; margin-bottom:0.35rem;">Apariencia del documento</strong>
+              <div class="btn-group">
+                <button type="button" class="ed-mode-btn active" data-edmode="escaneado">📄 Escaneado</button>
+                <button type="button" class="ed-mode-btn" data-edmode="grises">⬛ Grises</button>
+                <button type="button" class="ed-mode-btn" data-edmode="color">🎨 Color</button>
+              </div>
+            </div>
+
+            <div class="ed-slider-group">
+              <label for="edSombras"><span>Reducción de sombras</span><span id="edSombrasVal">35%</span></label>
+              <input type="range" id="edSombras" min="0" max="100" step="5" value="35">
+            </div>
+
+            <div class="ed-slider-group">
+              <label for="edBrillo"><span>Iluminación / Brillo</span><span id="edBrilloVal">0</span></label>
+              <input type="range" id="edBrillo" min="-50" max="50" step="2" value="0">
+            </div>
+
+            <div class="ed-slider-group">
+              <label for="edContraste"><span>Contraste</span><span id="edContrasteVal">10</span></label>
+              <input type="range" id="edContraste" min="-50" max="80" step="2" value="10">
+            </div>
+
+            <button type="button" class="btn btn-secondary btn-sm" id="edBtnPrevisualizar">👁️ Actualizar vista previa</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="edBtnCancelar">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="edBtnAceptar">✅ Aceptar y guardar versión procesada</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Inicio de Sesión Privado de la App (Opción A — sin contraseña de @edugem) -->
+  <div class="modal-backdrop" id="modalLoginCloud" aria-hidden="true">
+    <div class="modal-dialog" style="max-width:440px;">
+      <div class="modal-head">
+        <strong>🔐 Acceso Privado al Sistema</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarModalLogin">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info" style="font-size:0.8rem;">
+          Use el correo y la <strong>contraseña propia de esta aplicación</strong> que usted creó en Supabase (<strong>no</strong> use su contraseña de Microsoft <code>@edugem.gob.mx</code>).
+        </div>
+        <form id="formLoginCloud" class="form-grid">
+          <div class="field col-12">
+            <label for="loginEmail">Correo autorizado</label>
+            <input type="email" id="loginEmail" required placeholder="Ej. usuario@correo.com" autocomplete="username">
+          </div>
+          <div class="field col-12">
+            <label for="loginPassword">Contraseña de la aplicación</label>
+            <input type="password" id="loginPassword" required autocomplete="current-password">
+          </div>
+          <div id="loginErrorMsg" class="alert alert-warn col-12" style="display:none; margin:0; font-size:0.8rem;"></div>
+          <div class="col-12" style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.25rem;">
+            <button type="button" class="btn btn-secondary" id="btnCancelarLogin">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="btnSubmitLogin">Entrar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
