@@ -692,6 +692,28 @@
     </div>
   </div>
 
+  <!-- Modal: Aviso de acción sin sesión iniciada (sin borrar datos capturados) -->
+  <div class="modal-backdrop" id="modalSinSesion" aria-hidden="true">
+    <div class="modal-dialog" style="max-width:480px;">
+      <div class="modal-head">
+        <strong>⚠️ Sesión no iniciada</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarModalSinSesion">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warn" style="margin-bottom:0.75rem;">
+          <strong>No ha iniciado sesión.</strong> Sin iniciar sesión, este registro, sus fotografías y su cédula PDF <strong>NO se guardarán en la base de datos</strong> ni se asignará un folio consecutivo oficial.
+        </div>
+        <p style="font-size:0.88rem; margin:0; color:#334155;">
+          🛡️ <strong>Tranquilidad:</strong> Si inicia sesión ahora, <strong>no se borrará nada</strong> de lo que ya escribió ni las fotografías que cargó o editó.
+        </p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btnSinSesionContinuar">Continuar sin guardar</button>
+        <button type="button" class="btn btn-primary" id="btnSinSesionLogin">🔐 Iniciar sesión (conservar mis datos)</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./js/app.js"></script>

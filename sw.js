@@ -1,5 +1,5 @@
 // Service Worker mínimo para soporte PWA offline del cascarón de la aplicación
-const CACHE_NAME = 'infraestructura-pwa-v7';
+const CACHE_NAME = 'infraestructura-pwa-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
