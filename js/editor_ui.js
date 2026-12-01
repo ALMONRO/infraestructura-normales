@@ -68,6 +68,17 @@ export class PhotoEditorModal {
       this._sincronizarControles();
       this._refrescarImagenRotada();
     });
+    const btnRecorteRapido = this.modalEl.querySelector('#edRecorteMargenes');
+    if (btnRecorteRapido) {
+      btnRecorteRapido.addEventListener('click', () => {
+        // Encoge ligeramente el encuadre hacia adentro para facilitar arrastrar las 4 esquinas en celular
+        this.editState.esquinas = this.editState.esquinas.map((p) => ({
+          x: Math.max(0.05, Math.min(0.95, 0.5 + (p.x - 0.5) * 0.84)),
+          y: Math.max(0.05, Math.min(0.95, 0.5 + (p.y - 0.5) * 0.84))
+        }));
+        this._dibujarCanvasRecorte();
+      });
+    }
 
     // Modos de color (Escaneado / Escala de grises / Color)
     this.modalEl.querySelectorAll('.ed-mode-btn').forEach((btn) => {
@@ -106,10 +117,23 @@ export class PhotoEditorModal {
     this.rngContraste.addEventListener('input', onFiltroInput);
     this.rngSombras.addEventListener('input', onFiltroInput);
 
-    // Interacción pointer (unificada para mouse + touch móvil) sobre las 4 esquinas
-    this.cropCanvas.addEventListener('pointerdown', (e) => this._onPointerDown(e));
-    window.addEventListener('pointermove', (e) => this._onPointerMove(e));
+    // Interacción unificada: Pointer + Touch explícito con passive:false para que el celular nunca haga scroll al recortar
+    this.cropCanvas.addEventListener('pointerdown', (e) => this._onStartDrag(e.clientX, e.clientY, e));
+    window.addEventListener('pointermove', (e) => this._onMoveDrag(e.clientX, e.clientY, e));
     window.addEventListener('pointerup', () => { this.draggingCorner = -1; });
+    window.addEventListener('pointercancel', () => { this.draggingCorner = -1; });
+
+    this.cropCanvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        this._onStartDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+      }
+    }, { passive: false });
+    this.cropCanvas.addEventListener('touchmove', (e) => {
+      if (this.draggingCorner !== -1 && e.touches.length === 1) {
+        this._onMoveDrag(e.touches[0].clientX, e.touches[0].clientY, e);
+      }
+    }, { passive: false });
+    this.cropCanvas.addEventListener('touchend', () => { this.draggingCorner = -1; });
 
     // Cerrar / Aceptar
     this.modalEl.querySelector('#edBtnCerrar').addEventListener('click', () => this.cerrar());
@@ -166,7 +190,8 @@ export class PhotoEditorModal {
 
   _refrescarImagenRotada() {
     if (!this.imgOriginal) return;
-    this.rotCanvas = renderImagenRotada(this.imgOriginal, this.editState.rotacion90, this.editState.anguloFino, 960);
+    // 800 px en la vista de edición mantiene fluidez de 60 FPS en celular; al aceptar se procesa a alta resolución
+    this.rotCanvas = renderImagenRotada(this.imgOriginal, this.editState.rotacion90, this.editState.anguloFino, 800);
     this.cropCanvas.width = this.rotCanvas.width;
     this.cropCanvas.height = this.rotCanvas.height;
     this._dibujarCanvasRecorte();
@@ -222,20 +247,20 @@ export class PhotoEditorModal {
     ctx.closePath();
     ctx.stroke();
 
-    // Manijas amplias (táctiles) en las 4 esquinas
-    const radio = Math.max(12, Math.min(22, w * 0.025));
+    // Manijas grandes y muy fáciles de agarrar con el dedo en celular
+    const radio = Math.max(20, Math.min(34, w * 0.045));
     const etiquetas = ['1', '2', '3', '4'];
     pts.forEach((p, idx) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, radio, 0, Math.PI * 2);
       ctx.fillStyle = this.draggingCorner === idx ? '#f59e0b' : '#691c32';
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = Math.max(3, w * 0.006);
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${Math.round(radio * 0.9)}px sans-serif`;
+      ctx.font = `bold ${Math.round(radio * 0.92)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(etiquetas[idx], p.x, p.y);
@@ -243,28 +268,30 @@ export class PhotoEditorModal {
     ctx.restore();
   }
 
-  _getCanvasCoords(e) {
+  _getCanvasCoordsFromClient(clientX, clientY) {
     const rect = this.cropCanvas.getBoundingClientRect();
-    const scaleX = this.cropCanvas.width / rect.width;
-    const scaleY = this.cropCanvas.height / rect.height;
+    const scaleX = this.cropCanvas.width / Math.max(1, rect.width);
+    const scaleY = this.cropCanvas.height / Math.max(1, rect.height);
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+      rect
     };
   }
 
-  _onPointerDown(e) {
+  _onStartDrag(clientX, clientY, e) {
     if (this.modoVista !== 'recorte' || !this.rotCanvas) return;
-    const pos = this._getCanvasCoords(e);
-    const w = this.cropCanvas.width;
-    const h = this.cropCanvas.height;
-    const threshold = Math.max(32, w * 0.06);
-
+    const { rect } = this._getCanvasCoordsFromClient(clientX, clientY);
+    // Medir cercanía en píxeles CSS reales en pantalla (52 px táctiles) para que funcione perfecto en cualquier celular
+    const touchRadiusPx = 52;
     let bestIdx = -1;
     let bestDist = Infinity;
+
     this.editState.esquinas.forEach((p, idx) => {
-      const d = Math.hypot(p.x * w - pos.x, p.y * h - pos.y);
-      if (d < threshold && d < bestDist) {
+      const sx = rect.left + p.x * rect.width;
+      const sy = rect.top + p.y * rect.height;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d < touchRadiusPx && d < bestDist) {
         bestDist = d;
         bestIdx = idx;
       }
@@ -272,15 +299,15 @@ export class PhotoEditorModal {
 
     if (bestIdx !== -1) {
       this.draggingCorner = bestIdx;
-      this.cropCanvas.setPointerCapture?.(e.pointerId);
+      if (e.pointerId !== undefined) this.cropCanvas.setPointerCapture?.(e.pointerId);
       e.preventDefault();
       this._dibujarCanvasRecorte();
     }
   }
 
-  _onPointerMove(e) {
+  _onMoveDrag(clientX, clientY, e) {
     if (this.draggingCorner === -1 || !this.rotCanvas) return;
-    const pos = this._getCanvasCoords(e);
+    const pos = this._getCanvasCoordsFromClient(clientX, clientY);
     const nx = Math.max(0.0, Math.min(1.0, pos.x / this.cropCanvas.width));
     const ny = Math.max(0.0, Math.min(1.0, pos.y / this.cropCanvas.height));
     this.editState.esquinas[this.draggingCorner] = { x: nx, y: ny };

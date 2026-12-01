@@ -350,18 +350,16 @@ $$('.procede-option').forEach((btn) => {
   });
 });
 
-$('#btnDesbloquearRev').addEventListener('click', () => {
-  const input = $('#fRevision');
-  const estabaSoloLectura = input.readOnly;
-  input.readOnly = !estabaSoloLectura;
-  $('#btnDesbloquearRev').textContent = estabaSoloLectura ? 'Bloquear' : 'Editar';
-  $('#helpRevision').textContent = estabaSoloLectura ? 'Corrección manual activa.' : 'Asignada por el sistema.';
+// Quitar resaltado visual de OCR cuando el usuario toca/edita directamente el renglón
+['#fEmpresa', '#fTelefono', '#fImporteConIva'].forEach((sel) => {
+  $(sel).addEventListener('input', () => $(sel).classList.remove('ocr-prefilled'));
 });
 
 // ======================================================
 // FASE 3: CARGA DE FOTOS / PDF, EDITOR NO DESTRUCTIVO Y OCR LOCAL (3 CAMPOS)
 // ======================================================
 async function agregarArchivosImagen(files) {
+  const estabaVacio = state.fotosTemporales.length === 0;
   for (const file of files) {
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     const originalDataUrl = await new Promise((resolve) => {
@@ -383,6 +381,12 @@ async function agregarArchivosImagen(files) {
   actualizarEstadoBotonOcr();
   renderListaFotosPreview();
   actualizarVistaPreviaYRutas();
+
+  // Ejecutar OCR automáticamente al tomar o elegir fotografía si aún faltan Empresa o Importe
+  const faltanDatos = !$('#fEmpresa').value.trim() || !$('#fImporteConIva').value.trim();
+  if (state.fotosTemporales.length > 0 && (estabaVacio || faltanDatos)) {
+    ejecutarOcrEnCotizacion({ automatico: true });
+  }
 }
 
 $('#fCamaraInput').addEventListener('change', async (e) => {
@@ -418,7 +422,11 @@ $('#fPdfInput').addEventListener('change', async (e) => {
         });
       });
     }
-    mostrarToast(`✅ PDF cargado (${state.fotosTemporales.length} página(s) lista(s)). Puede ejecutar el OCR o editar.`);
+    mostrarToast(`✅ PDF cargado (${state.fotosTemporales.length} página(s)). Buscando Proveedor, Teléfono y Total...`);
+    actualizarEstadoBotonOcr();
+    renderListaFotosPreview();
+    actualizarVistaPreviaYRutas();
+    await ejecutarOcrEnCotizacion({ automatico: true });
   } catch (err) {
     mostrarToast(`⚠️ No se pudo leer el PDF: ${err.message}`);
   } finally {
@@ -509,46 +517,74 @@ function renderListaFotosPreview() {
   });
 }
 
-// Ejecutar OCR local (exclusivamente Proveedor, Teléfono e Importe total con IVA)
-$('#btnEjecutarOcr').addEventListener('click', async () => {
+// Ejecutar OCR local (automático al tomar foto/PDF o manual al pulsar el botón)
+// Prellena directamente en los renglones editables los datos detectados con confianza aceptable (>= 65%)
+async function ejecutarOcrEnCotizacion({ automatico = false } = {}) {
   if (state.fotosTemporales.length === 0) return;
   const prog = $('#ocrProgressBox');
   const btn = $('#btnEjecutarOcr');
   btn.disabled = true;
   prog.style.display = 'block';
-  prog.textContent = 'Analizando cotización localmente...';
+  prog.textContent = '🔍 Buscando Proveedor, Teléfono e Importe con IVA localmente...';
 
   try {
-    // 1. Si hay texto nativo extraído de PDF con contenido suficiente, usarlo al instante (precisión ~96%)
     const textosPdf = state.fotosTemporales.map((f) => f.textoNativoPdf).filter((t) => t && t.length > 40);
     let resultado = null;
 
     if (textosPdf.length > 0) {
-      prog.textContent = 'Extrayendo 3 campos desde texto nativo del PDF (local)...';
+      prog.textContent = '🔍 Leyendo 3 campos desde el PDF (100% local)...';
       resultado = {
         fuente: 'pdf_texto_nativo',
         confianzaGlobalOcr: 96,
         ...extraerTresCamposDesdeTexto(textosPdf.join('\n\n'), 96)
       };
     } else {
-      // 2. Ejecutar Tesseract.js local sobre la primera imagen (o versión procesada si ya se mejoró)
       const objetivo = state.fotosTemporales[0];
       const fuenteImg = objetivo.processedDataUrl || objetivo.originalDataUrl;
       resultado = await ejecutarOcrEnImagen(fuenteImg, (msg) => { prog.textContent = `🔍 ${msg}`; });
     }
 
     state.ocrUltimoResultado = resultado;
-    renderPanelSugerenciasOcr(resultado);
-    mostrarToast('🔍 Análisis local completado. Revise y confirme las sugerencias antes de aplicarlas.');
+
+    // Prellenar automáticamente los renglones del formulario que estén vacíos y tengan confianza aceptable
+    const aplicados = [];
+    if (resultado.proveedor.aceptableSugerencia && resultado.proveedor.valor && (!$('#fEmpresa').value.trim() || !automatico)) {
+      $('#fEmpresa').value = resultado.proveedor.valor;
+      $('#fEmpresa').classList.add('ocr-prefilled');
+      aplicados.push('Proveedor');
+    }
+    if (resultado.telefono.aceptableSugerencia && resultado.telefono.valor && (!$('#fTelefono').value.trim() || !automatico)) {
+      $('#fTelefono').value = resultado.telefono.valor;
+      $('#fTelefono').classList.add('ocr-prefilled');
+      aplicados.push('Teléfono');
+    }
+    if (resultado.importe_con_iva.aceptableSugerencia && resultado.importe_con_iva.valor && (!$('#fImporteConIva').value.trim() || !automatico)) {
+      const valNum = Number(resultado.importe_con_iva.valor);
+      $('#fImporteConIva').value = valNum.toFixed(2);
+      $('#fImporteSinIva').value = (valNum / 1.16).toFixed(2);
+      $('#fImporteConIva').classList.add('ocr-prefilled');
+      aplicados.push('Importe con IVA');
+    }
+
+    actualizarVistaPreviaYRutas();
+    renderPanelSugerenciasOcr(resultado, aplicados);
+
+    if (aplicados.length > 0) {
+      mostrarToast(`✨ Prellenado automático: ${aplicados.join(', ')}. Toque cualquier renglón si desea editarlo.`);
+    } else {
+      mostrarToast('ℹ️ No se pudieron leer con suficiente confianza los 3 campos. Si la foto está girada o con sombras, recórtela en "Editar" y pulse "Volver a leer 3 campos".');
+    }
   } catch (err) {
-    mostrarToast(`⚠️ Error en OCR local: ${err.message}. Capture los datos manualmente.`);
+    mostrarToast(`⚠️ OCR local no pudo completar la lectura: ${err.message}. Capture los datos en los renglones.`);
   } finally {
     prog.style.display = 'none';
     actualizarEstadoBotonOcr();
   }
-});
+}
 
-function renderPanelSugerenciasOcr(res) {
+$('#btnEjecutarOcr').addEventListener('click', () => ejecutarOcrEnCotizacion({ automatico: false }));
+
+function renderPanelSugerenciasOcr(res, aplicados = []) {
   const panel = $('#ocrSugerenciasPanel');
   if (!res) {
     panel.style.display = 'none';
@@ -556,71 +592,41 @@ function renderPanelSugerenciasOcr(res) {
     return;
   }
 
-  const badgeConf = (campo) => {
-    if (!campo.aceptableSugerencia) return `<span class="pill pill-no">Baja / No detectado</span>`;
-    if (campo.nivel === 'alta') return `<span class="pill pill-ok">Confianza alta (${campo.confianza}%)</span>`;
-    return `<span class="pill pill-warn">Confianza media (${campo.confianza}%)</span>`;
-  };
+  const faltantes = [];
+  if (!res.proveedor.aceptableSugerencia) faltantes.push('Proveedor');
+  if (!res.telefono.aceptableSugerencia) faltantes.push('Teléfono');
+  if (!res.importe_con_iva.aceptableSugerencia) faltantes.push('Importe con IVA');
 
-  const renderCandidatos = (campo, targetInputId, formatoMoneda = false) => {
+  const renderCands = (titulo, campo, inputSel, esMoneda = false) => {
     if (!campo.candidatos || campo.candidatos.length <= 1) return '';
     return `
-      <div class="chips-row">
-        ${campo.candidatos.slice(0, 3).map((c) => `
-          <button type="button" class="chip btn-ocr-cand" data-target="${targetInputId}" data-val="${escaparHtml(c.valor)}">
-            ${formatoMoneda ? formatearMoneda(c.valor) : escaparHtml(c.valor)} (${c.score}%)
-          </button>
-        `).join('')}
+      <div style="margin-top:0.35rem; font-size:0.76rem;">
+        <strong>Otras opciones detectadas (${titulo}):</strong>
+        <div class="chips-row">
+          ${campo.candidatos.slice(0, 3).map((c) => `
+            <button type="button" class="chip btn-ocr-direct" data-target="${inputSel}" data-val="${escaparHtml(c.valor)}" data-moneda="${esMoneda ? '1' : '0'}">
+              ${esMoneda ? formatearMoneda(c.valor) : escaparHtml(c.valor)} (${c.score}%)
+            </button>
+          `).join('')}
+        </div>
       </div>
     `;
   };
 
   panel.style.display = 'block';
   panel.innerHTML = `
-    <div class="ocr-panel">
-      <div class="ocr-panel-head">
-        <div>
-          <strong>🔍 Sugerencias OCR Locales (solo 3 campos — confirmación manual obligatoria)</strong>
-          <div style="font-size:0.75rem; color:#334155;">Fuente: ${res.fuente === 'pdf_texto_nativo' ? 'Texto nativo PDF (100% local)' : 'Tesseract.js WASM (100% local)'} · Los campos de baja confianza se dejan vacíos para captura manual.</div>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarOcrPanel">Ocultar</button>
+    <div class="ocr-panel" style="padding:0.65rem 0.8rem;">
+      <div class="ocr-panel-head" style="margin-bottom:0.25rem;">
+        <strong style="font-size:0.82rem;">✨ Lectura automática completada (toque cualquier renglón abajo para editar)</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarOcrPanel">✕</button>
       </div>
-
-      <div class="ocr-fields-grid">
-        <div class="ocr-field-card conf-${res.proveedor.nivel}">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
-            <strong style="font-size:0.8rem;">1. Proveedor (Col J)</strong>
-            ${badgeConf(res.proveedor)}
-          </div>
-          <input type="text" id="ocrSugProveedor" value="${escaparHtml(res.proveedor.valor ?? '')}" placeholder="Pendiente de captura manual">
-          <span class="field-help">${escaparHtml(res.proveedor.estado)}</span>
-          ${renderCandidatos(res.proveedor, '#ocrSugProveedor', false)}
-        </div>
-
-        <div class="ocr-field-card conf-${res.telefono.nivel}">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
-            <strong style="font-size:0.8rem;">2. Teléfono (Col L)</strong>
-            ${badgeConf(res.telefono)}
-          </div>
-          <input type="tel" id="ocrSugTelefono" value="${escaparHtml(res.telefono.valor ?? '')}" placeholder="Pendiente de captura manual">
-          <span class="field-help">${escaparHtml(res.telefono.estado)}</span>
-          ${renderCandidatos(res.telefono, '#ocrSugTelefono', false)}
-        </div>
-
-        <div class="ocr-field-card conf-${res.importe_con_iva.nivel}">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
-            <strong style="font-size:0.8rem;">3. Total con IVA (Col H)</strong>
-            ${badgeConf(res.importe_con_iva)}
-          </div>
-          <input type="number" step="0.01" id="ocrSugTotal" value="${escaparHtml(res.importe_con_iva.valor ?? '')}" placeholder="Pendiente de captura manual">
-          <span class="field-help">${escaparHtml(res.importe_con_iva.estado)}</span>
-          ${renderCandidatos(res.importe_con_iva, '#ocrSugTotal', true)}
-        </div>
+      <div style="font-size:0.78rem; color:#1e293b;">
+        ${aplicados.length > 0 ? `✅ Prellenados en el formulario: <strong>${aplicados.join(', ')}</strong>.` : ''}
+        ${faltantes.length > 0 ? `<br>⚠️ Pendientes de captura manual (baja confianza o no visibles): <strong>${faltantes.join(', ')}</strong>.` : ''}
       </div>
-
-      <div style="margin-top:0.75rem; display:flex; justify-content:flex-end; gap:0.5rem; flex-wrap:wrap;">
-        <button type="button" class="btn btn-primary btn-sm" id="btnConfirmarOcr">✅ Confirmar y aplicar al formulario</button>
-      </div>
+      ${renderCands('Proveedor', res.proveedor, '#fEmpresa', false)}
+      ${renderCands('Teléfono', res.telefono, '#fTelefono', false)}
+      ${renderCands('Importe con IVA', res.importe_con_iva, '#fImporteConIva', true)}
     </div>
   `;
 
@@ -628,28 +634,21 @@ function renderPanelSugerenciasOcr(res) {
     panel.style.display = 'none';
   });
 
-  panel.querySelectorAll('.btn-ocr-cand').forEach((btn) => {
+  panel.querySelectorAll('.btn-ocr-direct').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const target = panel.querySelector(btn.dataset.target);
-      if (target) target.value = btn.dataset.val;
+      const target = $(btn.dataset.target);
+      if (!target) return;
+      if (btn.dataset.moneda === '1') {
+        const n = Number(btn.dataset.val);
+        target.value = n.toFixed(2);
+        $('#fImporteSinIva').value = (n / 1.16).toFixed(2);
+      } else {
+        target.value = btn.dataset.val;
+      }
+      target.classList.add('ocr-prefilled');
+      actualizarVistaPreviaYRutas();
+      mostrarToast('✅ Valor actualizado en el renglón.');
     });
-  });
-
-  panel.querySelector('#btnConfirmarOcr').addEventListener('click', () => {
-    const prov = panel.querySelector('#ocrSugProveedor').value.trim();
-    const tel = panel.querySelector('#ocrSugTelefono').value.trim();
-    const tot = panel.querySelector('#ocrSugTotal').value.trim();
-
-    if (prov) $('#fEmpresa').value = prov;
-    if (tel) $('#fTelefono').value = tel;
-    if (tot && !Number.isNaN(Number(tot))) {
-      $('#fImporteConIva').value = Number(tot).toFixed(2);
-      $('#fImporteSinIva').value = (Number(tot) / 1.16).toFixed(2);
-    }
-
-    actualizarVistaPreviaYRutas();
-    panel.style.display = 'none';
-    mostrarToast('✅ Datos confirmados aplicados al formulario (siguen siendo editables).');
   });
 }
 
@@ -673,9 +672,8 @@ function resetFormulario() {
   const cfg = store.getConfig();
   $('#fNp').value = String(store.getProximoFolioProvisional());
   $('#fRevision').value = '1';
-  $('#fRevision').readOnly = true;
-  $('#btnDesbloquearRev').textContent = 'Editar';
   $('#fPropuestas').value = '1';
+  ['#fEmpresa', '#fTelefono', '#fImporteConIva'].forEach((s) => $(s).classList.remove('ocr-prefilled'));
   $('#fFechaRevision').value = hoyIsoLocal();
   $('#fReviso').value = cfg.etiquetas_cedula.revisor_predeterminado;
   $('#fProcede').value = 'SI';
@@ -1371,6 +1369,8 @@ async function sincronizarDesdeNube({ silencioso = false } = {}) {
   poblarSelectsNormales();
   actualizarBadgesGlobales();
   actualizarVistaPreviaYRutas();
+  renderCatalogo();
+  renderHistorico();
   if (!silencioso) {
     mostrarEstadoCloud(`✅ Sincronizado: ${store.getExpedientes().length} expedientes · ${store.getCatalogoNormales().length} Escuelas Normales · Próximo folio: ${store.getProximoFolioProvisional()}.`, 'ok');
     mostrarToast('🔄 Datos sincronizados desde la nube.');
@@ -1496,7 +1496,11 @@ function init() {
         f.procesada = true;
         renderListaFotosPreview();
         actualizarVistaPreviaYRutas();
-        mostrarToast('✨ Fotografía procesada guardada por separado. El original en color permanece intacto.');
+        mostrarToast('✨ Fotografía procesada guardada aparte (original intacto).');
+        // Si aún faltan Proveedor o Importe con IVA, re-ejecutar OCR sobre la foto ya enderezada y sin sombras
+        if (!$('#fEmpresa').value.trim() || !$('#fImporteConIva').value.trim()) {
+          ejecutarOcrEnCotizacion({ automatico: true });
+        }
       }
     }
   });

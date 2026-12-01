@@ -279,10 +279,54 @@ export function extraerTresCamposDesdeTexto(textoPlano, confianzaBaseOcr = 90) {
 }
 
 /**
+ * Preprocesa fotos grandes de cámara móvil (redimensiona a ~1500 px + escala de grises + contraste suave)
+ * para que Tesseract.js sea mucho más rápido y preciso en celular. Nunca modifica el original.
+ */
+async function prepararImagenParaOcr(imagenSource) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || typeof imagenSource !== 'string') {
+    return imagenSource;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1500;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const factor = 1.28;
+        for (let i = 0; i < d.length; i += 4) {
+          let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          g = Math.max(0, Math.min(255, (g - 128) * factor + 132));
+          d[i] = d[i + 1] = d[i + 2] = g;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      } catch (_) {
+        resolve(imagenSource);
+      }
+    };
+    img.onerror = () => resolve(imagenSource);
+    img.src = imagenSource;
+  });
+}
+
+/**
  * Ejecuta OCR local con Tesseract.js (WASM en navegador, idioma español) sobre una imagen (dataUrl/Blob).
  */
 export async function ejecutarOcrEnImagen(imagenSource, onProgress = () => {}) {
-  onProgress('Iniciando motor OCR local (español)...');
+  onProgress('Optimizando fotografía y cargando OCR local (español)...');
+  const imagenLista = await prepararImagenParaOcr(imagenSource);
   const TesseractMod = await getTesseract();
   const createWorker = TesseractMod.createWorker || TesseractMod.default?.createWorker;
   if (!createWorker) {
@@ -292,7 +336,7 @@ export async function ejecutarOcrEnImagen(imagenSource, onProgress = () => {}) {
   const worker = await createWorker('spa', 1, {
     logger: (m) => {
       if (m.status === 'recognizing text') {
-        onProgress(`Reconociendo texto localmente... ${Math.round((m.progress || 0) * 100)}%`);
+        onProgress(`Leyendo proveedor, teléfono y total... ${Math.round((m.progress || 0) * 100)}%`);
       } else if (m.status) {
         onProgress(`OCR local: ${m.status}...`);
       }
@@ -300,7 +344,7 @@ export async function ejecutarOcrEnImagen(imagenSource, onProgress = () => {}) {
   });
 
   try {
-    const result = await worker.recognize(imagenSource);
+    const result = await worker.recognize(imagenLista);
     const texto = result?.data?.text || '';
     const conf = typeof result?.data?.confidence === 'number' ? Math.max(40, Math.min(99, Math.round(result.data.confidence))) : 75;
     const extraccion = extraerTresCamposDesdeTexto(texto, conf);

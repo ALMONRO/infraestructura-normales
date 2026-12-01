@@ -14,9 +14,10 @@ const STORAGE_KEYS = {
 };
 
 import { CLOUD_DEFAULT_CONFIG } from './cloud_config.js';
+import { CATALOGO_NORMALES_BASE } from './catalogo_base.js';
 
 const EMPTY_SEED = {
-  catalogo_normales: { version: '1.0.0', total_normales: 0, pendientes_cct: [], normales: [] },
+  catalogo_normales: CATALOGO_NORMALES_BASE,
   indice_expedientes: { version: '1.0.0', total_registros: 0, ultimo_folio_global: 118, siguiente_folio_disponible: 119, expedientes: [] },
   secuencia_folios: { version: '1.0.0', ultimo_folio: 118, siguiente_folio_esperado: 119, sin_limite_superior: true, ultimas_reservas: [] },
   glosario_tecnico: {
@@ -82,6 +83,11 @@ function loadOrSeed(key, seedValue) {
 export class InfraestructuraStore {
   constructor() {
     this.catalogoDoc = loadOrSeed(STORAGE_KEYS.CATALOGO, SEED_DATA.catalogo_normales);
+    // Auto-reparar si una carga previa sin sesión guardó el catálogo vacío [] en localStorage
+    if (!this.catalogoDoc || !Array.isArray(this.catalogoDoc.normales) || this.catalogoDoc.normales.length === 0) {
+      this.catalogoDoc = clone(CATALOGO_NORMALES_BASE);
+      this._persist(STORAGE_KEYS.CATALOGO, this.catalogoDoc);
+    }
     this.indiceDoc = loadOrSeed(STORAGE_KEYS.EXPEDIENTES, SEED_DATA.indice_expedientes);
     this.secuenciaDoc = loadOrSeed(STORAGE_KEYS.SECUENCIA, SEED_DATA.secuencia_folios);
     this.glosarioDoc = loadOrSeed(STORAGE_KEYS.GLOSARIO, SEED_DATA.glosario_tecnico);

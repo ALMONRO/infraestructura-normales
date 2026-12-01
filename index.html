@@ -81,11 +81,8 @@
 
                 <div class="field col-3">
                   <label for="fRevision">Revisión <span class="col-tag">Col N</span></label>
-                  <div class="input-row">
-                    <input type="number" id="fRevision" min="1" step="1" value="1" readonly>
-                    <button type="button" class="btn btn-secondary btn-sm" id="btnDesbloquearRev" title="Corrección controlada de número de revisión">Editar</button>
-                  </div>
-                  <span class="field-help" id="helpRevision">Asignada por el sistema.</span>
+                  <input type="number" id="fRevision" min="1" step="1" value="1">
+                  <span class="field-help" id="helpRevision">Sugerida automáticamente; toque para ajustar.</span>
                 </div>
 
                 <div class="field col-6">
@@ -170,9 +167,9 @@
                     <label class="btn btn-secondary btn-sm upload-btn-label" for="fPdfInput">📄 Cargar PDF de cotización</label>
                     <input type="file" id="fPdfInput" accept="application/pdf,.pdf" multiple style="display:none;">
 
-                    <button type="button" class="btn btn-accent btn-sm" id="btnEjecutarOcr" disabled>🔍 Reconocer 3 campos (OCR local)</button>
+                    <button type="button" class="btn btn-accent btn-sm" id="btnEjecutarOcr" disabled>🔍 Volver a leer 3 campos</button>
                   </div>
-                  <span class="field-help">El OCR local intenta detectar <strong>solo Proveedor, Teléfono e Importe total con IVA</strong> como sugerencias editables (no extrae conceptos ni precios unitarios).</span>
+                  <span class="field-help">Al tomar o elegir una foto/PDF, el sistema busca automáticamente <strong>Proveedor, Teléfono e Importe con IVA</strong> y los prellena en los renglones de abajo (solo toque el renglón si desea editarlo).</span>
 
                   <div id="ocrProgressBox" class="ocr-progress" style="display:none; margin-top:0.5rem;"></div>
                   <div id="ocrSugerenciasPanel" style="display:none;"></div>
@@ -581,8 +578,8 @@
         <button type="button" class="btn btn-secondary btn-sm" id="edBtnCerrar">Cerrar ✕</button>
       </div>
       <div class="modal-body">
-        <div class="alert alert-ok" style="margin-bottom:0.75rem; font-size:0.8rem;">
-          🛡️ <strong>Regla de conservación activa:</strong> Su fotografía original en color se conserva intacta en <code>COTIZACIONES ORIGINALES/</code>. Esta herramienta genera únicamente la versión optimizada para <code>FOTOGRAFÍAS PROCESADAS/</code> y la cédula PDF.
+        <div class="alert alert-ok" style="margin-bottom:0.55rem; padding:0.45rem 0.65rem; font-size:0.76rem;">
+          🛡️ Original en color protegido aparte. Arrastre las <strong>4 esquinas numeradas</strong> para recortar y enderezar.
         </div>
 
         <div class="ed-view-tabs">
@@ -614,10 +611,11 @@
 
           <div class="editor-controls">
             <div>
-              <strong style="font-size:0.82rem; display:block; margin-bottom:0.35rem;">Orientación y encuadre</strong>
+              <strong style="font-size:0.82rem; display:block; margin-bottom:0.35rem;">Orientación y recorte</strong>
               <div class="btn-group">
                 <button type="button" class="btn btn-secondary btn-sm" id="edRotIzq">↺ -90°</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="edRotDer">↻ +90°</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="edRecorteMargenes">✂️ Recortar bordes</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="edResetEsquinas">Restablecer</button>
               </div>
             </div>
