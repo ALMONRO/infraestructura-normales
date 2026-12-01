@@ -30,7 +30,8 @@ const state = {
   ocrUltimoResultado: null,
   editorFotoIdx: -1,
   politicaAnexo: 'auto',
-  fotosPorRegistroId: new Map(), // Fotos procesadas de registros creados en esta sesión (en Fase 5 viven en OneDrive)
+  fotosPorRegistroId: new Map(), // Fotos procesadas de registros creados en esta sesión
+  accionPendienteTrasLogin: null, // 'pdf' | 'guardar' -> se ejecuta tras iniciar sesión sin borrar lo capturado
   consultaActual: null
 };
 
@@ -787,61 +788,19 @@ $('#formSolicitud').addEventListener('submit', async (e) => {
     return;
   }
 
-  // --- FLUJO LOCAL DE PRUEBA (SIN SESIÓN ONEDRIVE) ---
-  const anio = campos.fecha_revision.slice(0, 4);
-  const rutas = construirRutasOneDrive({
-    anio,
-    escuelaNombre: campos.normal_archivo || campos.normal,
-    folio: store.getProximoFolioProvisional(),
-    obra: campos.obra,
-    cantidadFotos: state.fotosTemporales.length,
-    extensionesOriginales: state.fotosTemporales.map((f) => f.ext)
-  });
-
-  try {
-    const fotosCapturadas = state.fotosTemporales.map((f, idx) => ({
-      dataUrl: f.processedDataUrl || f.originalDataUrl,
-      nombreArchivo: construirNombreFoto({
-        folio: store.getProximoFolioProvisional(),
-        escuelaNombre: campos.normal_archivo || campos.normal,
-        obra: campos.obra
-      }, idx + 1, 'jpg')
-    }));
-
-    const creado = store.crearExpediente({
-      campos,
-      projectId: state.projectIdVinculado,
-      parentRecordId: state.parentRecordId,
-      archivos: {
-        cedula_pdf: rutas.pdf.ruta,
-        fotografias_originales: rutas.fotosOriginales.map((f) => f.ruta),
-        fotografias_procesadas: rutas.fotosProcesadas.map((f) => f.ruta)
-      }
-    });
-
-    if (fotosCapturadas.length > 0) {
-      state.fotosPorRegistroId.set(creado.record_id, fotosCapturadas);
-    }
-
-    actualizarBadgesGlobales();
-    resetFormulario();
-    mostrarToast(`✅ Registro guardado localmente con Folio N.P. ${creado.campos.np} (Rev. ${creado.campos.revision}).`);
-    abrirModalConsulta(creado.record_id);
-  } catch (err) {
-    mostrarToast(`❌ Error al guardar: ${err.message}`);
+  // --- SI NO HA INICIADO SESIÓN: AVISAR SIN BORRAR LO YA CAPTURADO ---
+  if (!cloudClient || !cloudClient.estaAutenticado()) {
+    abrirAvisoSinSesion('guardar');
+    return;
   }
 });
 
-// Selector de política de Anexo Fotográfico y botón de descarga PDF en Captura
-$('#selPoliticaAnexo').addEventListener('change', (e) => {
-  state.politicaAnexo = e.target.value;
-  actualizarVistaPreviaYRutas();
-});
-
-$('#btnDescargarPdfActual').addEventListener('click', async () => {
+async function ejecutarDescargaPdfActual() {
   const btn = $('#btnDescargarPdfActual');
   const campos = leerCamposFormulario();
-  if (!campos.normal) return mostrarToast('⚠️ Seleccione primero una Escuela Normal para generar la cédula PDF.');
+  if (!campos.normal && !campos.obra) {
+    return mostrarToast('⚠️ Capture al menos los datos principales antes de generar el PDF.');
+  }
 
   btn.disabled = true;
   const textoOrig = btn.textContent;
@@ -851,7 +810,7 @@ $('#btnDescargarPdfActual').addEventListener('click', async () => {
       dataUrl: f.processedDataUrl || f.originalDataUrl,
       nombreArchivo: construirNombreFoto({
         folio: campos.np,
-        escuelaNombre: campos.normal_archivo || campos.normal,
+        escuelaNombre: campos.normal_archivo || campos.normal || 'ESCUELA NORMAL',
         obra: campos.obra || 'OBRA'
       }, idx + 1, 'jpg')
     }));
@@ -863,13 +822,66 @@ $('#btnDescargarPdfActual').addEventListener('click', async () => {
       politicaAnexo: state.politicaAnexo
     });
     descargarBlobComoArchivo(res.blob, res.fileName);
-    mostrarToast(`📄 PDF Carta generado (${res.totalPages} pág.): ${res.fileName}`);
+    const sufijo = (cloudClient && cloudClient.estaAutenticado())
+      ? ''
+      : ' (solo borrador local — no guardado en la nube)';
+    mostrarToast(`📄 PDF Carta generado (${res.totalPages} pág.): ${res.fileName}${sufijo}`);
   } catch (err) {
     mostrarToast(`❌ Error generando PDF: ${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = textoOrig;
   }
+}
+
+function abrirAvisoSinSesion(tipoAccion) {
+  state.accionPendienteTrasLogin = tipoAccion;
+  const btnCont = $('#btnSinSesionContinuar');
+  btnCont.textContent = tipoAccion === 'pdf'
+    ? 'Descargar PDF borrador sin guardar'
+    : 'Volver al formulario sin guardar';
+  $('#modalSinSesion').classList.add('open');
+  $('#modalSinSesion').setAttribute('aria-hidden', 'false');
+}
+
+function cerrarAvisoSinSesion() {
+  $('#modalSinSesion').classList.remove('open');
+  $('#modalSinSesion').setAttribute('aria-hidden', 'true');
+}
+
+$('#btnCerrarModalSinSesion').addEventListener('click', () => {
+  state.accionPendienteTrasLogin = null;
+  cerrarAvisoSinSesion();
+});
+
+$('#btnSinSesionContinuar').addEventListener('click', () => {
+  const accion = state.accionPendienteTrasLogin;
+  state.accionPendienteTrasLogin = null;
+  cerrarAvisoSinSesion();
+  if (accion === 'pdf') {
+    ejecutarDescargaPdfActual();
+  } else {
+    mostrarToast('ℹ️ Sus datos siguen en pantalla. Inicie sesión cuando desee guardarlos en la nube.');
+  }
+});
+
+$('#btnSinSesionLogin').addEventListener('click', () => {
+  cerrarAvisoSinSesion();
+  abrirModalLoginCloud();
+});
+
+// Selector de política de Anexo Fotográfico y botón de descarga PDF en Captura
+$('#selPoliticaAnexo').addEventListener('change', (e) => {
+  state.politicaAnexo = e.target.value;
+  actualizarVistaPreviaYRutas();
+});
+
+$('#btnDescargarPdfActual').addEventListener('click', async () => {
+  if (!cloudClient || !cloudClient.estaAutenticado()) {
+    abrirAvisoSinSesion('pdf');
+    return;
+  }
+  await ejecutarDescargaPdfActual();
 });
 
 // ======================================================
@@ -1378,8 +1390,18 @@ $('#formLoginCloud').addEventListener('submit', async (e) => {
     const usr = await cloudClient.iniciarSesion($('#loginEmail').value, $('#loginPassword').value);
     cerrarModalLoginCloud();
     actualizarUiEstadoCloud();
+    // Sincronizar catálogo/expedientes SIN borrar ni limpiar nada de lo que ya escribió en el formulario
     await sincronizarDesdeNube({ silencioso: false });
-    mostrarToast(`☁️ Sesión iniciada: ${usr.email}`);
+    mostrarToast(`☁️ Sesión iniciada y permanente: ${usr.email} (sus datos en pantalla se conservaron intactos).`);
+
+    // Si venía de pulsar Guardar o Descargar PDF sin sesión, continuar automáticamente
+    const pendiente = state.accionPendienteTrasLogin;
+    state.accionPendienteTrasLogin = null;
+    if (pendiente === 'pdf') {
+      await ejecutarDescargaPdfActual();
+    } else if (pendiente === 'guardar') {
+      $('#formSolicitud').requestSubmit();
+    }
   } catch (err) {
     errEl.textContent = `⚠️ ${err.message}`;
     errEl.style.display = 'block';

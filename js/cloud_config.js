@@ -3,6 +3,6 @@
 // NUNCA colocar contraseñas ni la "service_role key". La seguridad real la imponen PostgreSQL RLS
 // y el acceso privado únicamente para los 1-2 usuarios creados por usted (registro público desactivado).
 export const CLOUD_DEFAULT_CONFIG = {
-  supabaseUrl: 'https://gwcsuyecmkcpnhicgrxf.supabase.co',
-  supabaseAnonKey: 'sb_publishable_u3JOwGoHSV7Cw8Aj9ZJWxg_9Hnr2KnI'
+  supabaseUrl: 'https://jrtobdebhezyikgvmxvv.supabase.co',
+  supabaseAnonKey: 'sb_publishable_WyPDJRpeu6r0YS-ZHzfCIw_9Krcc_-d'
 };

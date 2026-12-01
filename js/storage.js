@@ -90,6 +90,21 @@ export class InfraestructuraStore {
       supabaseUrl: CLOUD_DEFAULT_CONFIG.supabaseUrl || '',
       supabaseAnonKey: CLOUD_DEFAULT_CONFIG.supabaseAnonKey || ''
     });
+
+    // Si cambió el proyecto oficial en cloud_config.js (ej. migración de cuenta Google -> @edugem),
+    // actualizar automáticamente la URL/Key y descartar cualquier sesión del proyecto anterior.
+    const defUrl = String(CLOUD_DEFAULT_CONFIG.supabaseUrl || '').trim().replace(/\/+$/, '');
+    const savedUrl = String(this.oneDriveCfg?.supabaseUrl || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    if (defUrl && savedUrl !== defUrl) {
+      this.oneDriveCfg = {
+        supabaseUrl: defUrl,
+        supabaseAnonKey: CLOUD_DEFAULT_CONFIG.supabaseAnonKey || ''
+      };
+      this._persist(STORAGE_KEYS.CLOUD_CFG, this.oneDriveCfg);
+      try {
+        localStorage.removeItem('infra_supabase_session_persist_v1');
+      } catch (_) {}
+    }
   }
 
   getCloudConfig() {

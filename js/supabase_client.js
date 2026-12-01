@@ -5,7 +5,7 @@
 import { construirNombrePdf, construirNombreFoto, sanitizarSegmentoArchivo } from './naming.js';
 
 const BUCKET = 'expedientes-infraestructura';
-const SESSION_KEY = 'infra_supabase_session_v1';
+const SESSION_KEY = 'infra_supabase_session_persist_v1';
 
 /**
  * Normaliza la clave técnica interna del bucket de Storage (ASCII seguro sin acentos)
@@ -78,7 +78,7 @@ export class SupabaseCloudClient {
   }
 
   estaAutenticado() {
-    return Boolean(this.session && this.session.access_token);
+    return Boolean(this.session && (this.session.access_token || this.session.refresh_token));
   }
 
   getUsuarioActual() {
@@ -89,17 +89,20 @@ export class SupabaseCloudClient {
     };
   }
 
+  _storageBackend() {
+    if (typeof localStorage !== 'undefined') return localStorage;
+    if (typeof sessionStorage !== 'undefined') return sessionStorage;
+    return null;
+  }
+
   _cargarSesionEfimera() {
     try {
-      if (typeof sessionStorage === 'undefined') return null;
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      const st = this._storageBackend();
+      if (!st) return null;
+      const raw = st.getItem(SESSION_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
-      if (parsed?.expires_at && Date.now() / 1000 >= parsed.expires_at - 30) {
-        sessionStorage.removeItem(SESSION_KEY);
-        return null;
-      }
-      return parsed;
+      return parsed && (parsed.access_token || parsed.refresh_token) ? parsed : null;
     } catch (_) {
       return null;
     }
@@ -108,10 +111,50 @@ export class SupabaseCloudClient {
   _guardarSesionEfimera(sess) {
     this.session = sess;
     try {
-      if (typeof sessionStorage === 'undefined') return;
-      if (sess) sessionStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-      else sessionStorage.removeItem(SESSION_KEY);
+      const st = this._storageBackend();
+      if (!st) return;
+      if (sess) st.setItem(SESSION_KEY, JSON.stringify(sess));
+      else st.removeItem(SESSION_KEY);
     } catch (_) {}
+  }
+
+  /**
+   * Renueva automáticamente el access_token usando refresh_token para mantener la sesión siempre activa
+   * sin pedir contraseña de nuevo (hasta que el usuario pulse Cerrar sesión).
+   */
+  async asegurarTokenVigente() {
+    if (!this.session) return false;
+    const ahora = Math.floor(Date.now() / 1000);
+    if (this.session.access_token && this.session.expires_at && ahora < this.session.expires_at - 90) {
+      return true;
+    }
+    if (!this.session.refresh_token) {
+      return Boolean(this.session.access_token);
+    }
+    try {
+      const resp = await this.fetchImpl(`${this.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { apikey: this.anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: this.session.refresh_token })
+      });
+      if (!resp.ok) {
+        if (resp.status === 400 || resp.status === 401) {
+          this._guardarSesionEfimera(null);
+          return false;
+        }
+        return Boolean(this.session.access_token);
+      }
+      const data = await resp.json();
+      this._guardarSesionEfimera({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || this.session.refresh_token,
+        expires_at: data.expires_at || Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+        user: data.user || this.session.user
+      });
+      return true;
+    } catch (_) {
+      return Boolean(this.session.access_token);
+    }
   }
 
   _headers(extra = {}) {
@@ -125,8 +168,11 @@ export class SupabaseCloudClient {
     return h;
   }
 
-  async _fetchJson(path, { method = 'GET', headers = {}, body = undefined } = {}) {
+  async _fetchJson(path, { method = 'GET', headers = {}, body = undefined, skipRefresh = false } = {}) {
     if (!this.estaConfigurado()) throw new Error('Configure primero la URL y Anon Key del proyecto Supabase.');
+    if (!skipRefresh && this.session) {
+      await this.asegurarTokenVigente();
+    }
     const resp = await this.fetchImpl(`${this.url}${path}`, {
       method,
       headers: this._headers(headers),
@@ -154,7 +200,8 @@ export class SupabaseCloudClient {
     const data = await this._fetchJson('/auth/v1/token?grant_type=password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: cleanEmail, password })
+      body: JSON.stringify({ email: cleanEmail, password }),
+      skipRefresh: true
     });
 
     const sess = {
@@ -248,6 +295,7 @@ export class SupabaseCloudClient {
    * Si esOriginal = true usa x-upsert: false para garantizar que jamás se sobrescriba un original.
    */
   async subirArchivoStorage(storageKey, blob, contentType, { esOriginal = false } = {}) {
+    await this.asegurarTokenVigente();
     const safeKey = sanitizarKeyStorage(storageKey);
     const resp = await this.fetchImpl(`${this.url}/storage/v1/object/${BUCKET}/${safeKey}`, {
       method: 'POST',
@@ -265,6 +313,7 @@ export class SupabaseCloudClient {
   }
 
   async descargarArchivoComoBlob(storageKey) {
+    await this.asegurarTokenVigente();
     const resp = await this.fetchImpl(`${this.url}/storage/v1/object/authenticated/${BUCKET}/${storageKey}`, {
       method: 'GET',
       headers: this._headers()
